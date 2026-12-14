@@ -29,10 +29,10 @@ jobs:
           sed '/__libcpp_is_integral<wchar_t>/d' "$sdk/usr/include/c++/v1/__type_traits/is_integral.h" > yr/sdk/__type_traits/is_integral.h
           git apply ../touch.patch
           cp ../pad.hpp platform/sdl/
-          sed -i '' '/^__Z12FUN_0041C610PKvS0_/d' yr/data/name_aliases.tsv
+          sed -i '' '/^__Z12FUN_0041C610PKvS0_/s/__ZN10IndexClassIiP13AbstractClassE15search_compfuncEPKvS4_/_yr_index_bridge/' yr/data/name_aliases.tsv
           cat > yr/compare_bridge.cpp <<'CPP'
           extern "C" int index_compare(const void*,const void*) asm("__ZN10IndexClassIiP13AbstractClassE15search_compfuncEPKvS4_");
-          int FUN_0041C610(const void* a,const void* b) { return index_compare(a,b); }
+          extern "C" int yr_index_bridge(const void* a,const void* b) { return index_compare(a,b); }
           CPP
           sed -i '' '/set(ra2_one_alias_yr/i\
             target_sources(yr_engine_host_objs PRIVATE "${CMAKE_SOURCE_DIR}/yr/compare_bridge.cpp")
@@ -53,4 +53,3 @@ jobs:
         with:
           name: RA2-Touch
           path: RA2-Touch.ipa
-
