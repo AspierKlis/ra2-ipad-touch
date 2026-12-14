@@ -23,8 +23,9 @@ jobs:
           xcodebuild -version
           cd engine
           sed -i '' 's/-fms-compatibility;/-fms-compatibility;-fms-compatibility-version=19.20;/' CMakeLists.txt
-          mkdir -p yr/sdk
-          printf '#pragma once\n#include <stddef.h>\nnamespace std { using ::size_t; using ::ptrdiff_t; using nullptr_t = decltype(nullptr); }\n' > yr/sdk/cstddef
+          sdk=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p yr/sdk/__type_traits
+          sed '/__libcpp_is_integral<wchar_t>/d' "$sdk/usr/include/c++/v1/__type_traits/is_integral.h" > yr/sdk/__type_traits/is_integral.h
           git apply ../touch.patch
           cp ../pad.hpp platform/sdl/
           command -v ninja || brew install ninja
@@ -43,6 +44,7 @@ jobs:
         with:
           name: RA2-Touch
           path: RA2-Touch.ipa
+
 
 
 
