@@ -1,0 +1,38 @@
+name: iPad
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: meastes/redalert2-modern
+          ref: ec1e5b15ba644e671f458556bf01d3e5988c90fc
+          path: engine
+          persist-credentials: false
+      - run: |
+          cd engine
+          git apply ../touch.patch
+          cp ../pad.hpp platform/sdl/
+          command -v ninja || brew install ninja
+          mkdir -p toolchains
+          cd toolchains
+          curl -fsSL --retry 3 https://github.com/mstorsjo/llvm-mingw/releases/download/20261020/llvm-mingw-20261020-ucrt-macos-universal.tar.xz -o llvm.tar.xz
+          echo 'e9c13e4ede38e715003ffc674d4d00a1088df8235439d1f0c16188ff0704c17e  llvm.tar.xz' | shasum -a 256 -c -
+          tar -xf llvm.tar.xz
+          curl -fsSL --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.2/SDL3-3.4.2.tar.gz -o SDL3-3.4.2.tar.gz
+          cd ..
+          bash build.sh ios device -DRA2_ONE_BUNDLE_ID=io.github.aspierklis.RA2Touch
+          mkdir Payload
+          cp -R build/ios-device/RA2YR.app Payload/
+          zip -qr ../RA2-Touch.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RA2-Touch
+          path: RA2-Touch.ipa

@@ -1,0 +1,71 @@
+diff --git a/platform/sdl/app_mode.hpp b/platform/sdl/app_mode.hpp
+index 3ad2ed2..11c20f5 100644
+--- a/platform/sdl/app_mode.hpp
++++ b/platform/sdl/app_mode.hpp
+@@ -423,7 +423,7 @@ bool import_wanted(std::string const &lower)
+         for (size_t i = a; i < lower.size() - b; ++i) if (lower[i] < '0' || lower[i] > '9') return false;
+         return true;
+     };
+-    if (lower == ra2build::exe_name(kHostGame) || lower == "binkw32.dll") return true;
++    if (lower == ra2build::exe_name(kHostGame) || lower == "binkw32.dll" || lower == "game.fnt") return true;
+ #ifdef RA2_NATIVE_ENGINE
+     // Both games in one app (lane Y8, ra2yr-one): each game's import takes both games' files, so
+     // the other game finds its own in the same GameData (an import replaces the whole folder).
+diff --git a/platform/sdl/host.cpp b/platform/sdl/host.cpp
+index bee875b..4ee4289 100644
+--- a/platform/sdl/host.cpp
++++ b/platform/sdl/host.cpp
+@@ -1308,6 +1308,8 @@ void press_key(SDL_Keycode key, SDL_Scancode code, const char *name)
+     SDL_PushEvent(&e);
+ }
+ void press_escape() { press_key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, "Escape"); }
++#include "pad.hpp"
++
+ // A modifier held for a toggle: down while any toggle that holds it is on.
+ void hold_modifier(int vk, bool on)
+ {
+@@ -1403,6 +1405,7 @@ void show_controls()
+     // (a held Shift or Ctrl changes what a click does there), and the toolbar showing them is
+     // hidden; they start off when play resumes.
+     if (controls == Controls::play) {
++        pad_reset();
+         set_attack_move(false);
+         for (int i = kFireToggle; i <= kAddToggle; ++i) set_modifier_toggle(i, false);
+     }
+@@ -1475,6 +1478,7 @@ void finger_event(SDL_TouchFingerEvent const &f, Uint32 type)
+             return;
+         }
+         window_to_game(wx, wy, &gx, &gy);
++        if (pad_event(f.fingerID,type,wx,wy,gx,gy)) return;
+     }
+     // A tap on the focused edit control brings back a keyboard put away while it kept the
+     // focus (Return, or Keys; lane C14), as tapping an iOS text field does.
+@@ -1779,6 +1783,7 @@ void pump_events()
+         // Scout1223). The game hears of a focus change once it has held for 150 ms.
+         case SDL_EVENT_WINDOW_FOCUS_GAINED:
+         case SDL_EVENT_WINDOW_FOCUS_LOST:
++            pad_reset();
+             if (ignore_system_focus && e.window.data1 != kScriptedFocus) break;
+             window_focused = e.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+             window_focus_ms = SDL_GetTicks();
+@@ -2162,6 +2167,7 @@ void present_now(const void *pixels, int width, int height, int pitch)
+             if (hd_shown && hd_texture) SDL_RenderTexture(renderer, hd_texture, nullptr, &dst);
+         }
+         draw_overlay(density);
++        pad_draw(density);
+         hd_shown = hd_was;
+     };
+     draw_picture(true);
+diff --git a/yr/combined.cmake b/yr/combined.cmake
+index e9273fd..f649aa5 100644
+--- a/yr/combined.cmake
++++ b/yr/combined.cmake
+@@ -231,7 +231,7 @@ if(RA2_NATIVE_ONE_EXECUTABLE)
+     # settings and imported files carry over; it asks only for Yuri's Revenge's files.
+     # The bundle id is the old app's (io.github.ra2native.RA2) unless RA2_ONE_BUNDLE_ID names another.
+     set(RA2_ONE_BUNDLE_ID "io.github.ra2native.RA2" CACHE STRING "Bundle id of the iOS combined app (RA2YR.app)")
+-    ra2_ios_app(ra2yr-one RA2YR "${RA2_ONE_BUNDLE_ID}" "RA2")   # home-screen name RA2 (lane P98)
++    ra2_ios_app(ra2yr-one RA2YR "${RA2_ONE_BUNDLE_ID}" "RA2 Touch")   # home-screen name RA2 (lane P98)
+   endif()
+ endif()
+ # The iOS combined app in the "RA2 Duo Validation" Simulator (label one-ios, opt in: RA2_ONE_IOS_SIM=ON in the Mac
