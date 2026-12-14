@@ -1,0 +1,31 @@
+name: Build RA2GameCat Tweak
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile RA2GameCat.dylib
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang \
+            -arch arm64 \
+            -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 \
+            -dynamiclib \
+            -O2 \
+            -install_name /var/jb/Library/MobileSubstrate/DynamicLibraries/RA2GameCat.dylib \
+            -lobjc \
+            -o RA2GameCat.dylib \
+            tweak/RA2GameCat.c
+          otool -L RA2GameCat.dylib
+          ls -lh RA2GameCat.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RA2GameCat
+          path: |
+            RA2GameCat.dylib
+            tweak/RA2GameCat.plist
