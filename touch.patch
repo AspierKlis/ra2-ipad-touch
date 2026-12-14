@@ -12,19 +12,55 @@ index 3ad2ed2..11c20f5 100644
      // Both games in one app (lane Y8, ra2yr-one): each game's import takes both games' files, so
      // the other game finds its own in the same GameData (an import replaces the whole folder).
 diff --git a/platform/sdl/host.cpp b/platform/sdl/host.cpp
-index bee875b..4ee4289 100644
+index bee875b..829e3aa 100644
 --- a/platform/sdl/host.cpp
 +++ b/platform/sdl/host.cpp
-@@ -1308,6 +1308,8 @@ void press_key(SDL_Keycode key, SDL_Scancode code, const char *name)
+@@ -360,7 +360,7 @@ void fit_window(int width, int height)
+     SDL_SetWindowSize(window, w, h);
+ }
+ 
+-struct Deferred { const void *pixels; int width, height, pitch; };
++struct Deferred { std::vector<uint8_t> pixels; int width = 0, height = 0, pitch = 0; };
+ std::atomic<bool> deferred_pending{false};
+ Deferred deferred;
+ Uint64 last_present_ms = 0;
+@@ -901,11 +901,16 @@ void present_deferred()
+     // A start-up load presents without pumping events (Yuri's Revenge's loading screen after its
+     // intro): the touch controls follow the picture shown (lane Y14).
+     show_controls();
+-    Deferred d;
++    static std::vector<uint8_t> present_buf;
++    int w = 0, h = 0, p = 0;
+     SDL_LockMutex(deferred_lock);
+-    d = deferred;
++    present_buf.swap(deferred.pixels);
++    w = deferred.width;
++    h = deferred.height;
++    p = deferred.pitch;
+     SDL_UnlockMutex(deferred_lock);
+-    present_now(d.pixels, d.width, d.height, d.pitch);
++    if (!present_buf.empty() && w > 0 && h > 0 && p > 0)
++        present_now(present_buf.data(), w, h, p);
+ }
+ // A trackpad's tap (tap to click) sends the button down and up together, in
+ // one event pump: the game then read the press from its queue while
+@@ -1308,6 +1313,7 @@ void press_key(SDL_Keycode key, SDL_Scancode code, const char *name)
      SDL_PushEvent(&e);
  }
  void press_escape() { press_key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, "Escape"); }
-+#include "pad.hpp"
 +
  // A modifier held for a toggle: down while any toggle that holds it is on.
  void hold_modifier(int vk, bool on)
  {
-@@ -1403,6 +1405,7 @@ void show_controls()
+@@ -1315,6 +1321,7 @@ void hold_modifier(int vk, bool on)
+     ra2port::set_key_state(vk, on);
+     ra2port::post_message(w, on ? 0x0100 : 0x0101, (WPARAM)vk, (LPARAM)(on ? 1 : (1 | (3u << 30))));
+ }
++#include "pad.hpp"
+ // Fire, Move or Add on or off: its modifier held while on.
+ void set_modifier_toggle(int i, bool on)
+ {
+@@ -1403,6 +1410,7 @@ void show_controls()
      // (a held Shift or Ctrl changes what a click does there), and the toolbar showing them is
      // hidden; they start off when play resumes.
      if (controls == Controls::play) {
@@ -32,7 +68,7 @@ index bee875b..4ee4289 100644
          set_attack_move(false);
          for (int i = kFireToggle; i <= kAddToggle; ++i) set_modifier_toggle(i, false);
      }
-@@ -1475,6 +1478,7 @@ void finger_event(SDL_TouchFingerEvent const &f, Uint32 type)
+@@ -1475,6 +1483,7 @@ void finger_event(SDL_TouchFingerEvent const &f, Uint32 type)
              return;
          }
          window_to_game(wx, wy, &gx, &gy);
@@ -40,7 +76,15 @@ index bee875b..4ee4289 100644
      }
      // A tap on the focused edit control brings back a keyboard put away while it kept the
      // focus (Return, or Keys; lane C14), as tapping an iOS text field does.
-@@ -1779,6 +1783,7 @@ void pump_events()
+@@ -1591,6 +1600,7 @@ void pump_events()
+ {
+     post_nsevent_keys();
+     release_held_buttons();
++    pad_tick();
+     play_timed();
+     if (SDL_IsMainThread()) present_deferred();
+     HWND w = ra2port::main_window();
+@@ -1779,6 +1789,7 @@ void pump_events()
          // Scout1223). The game hears of a focus change once it has held for 150 ms.
          case SDL_EVENT_WINDOW_FOCUS_GAINED:
          case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -48,7 +92,25 @@ index bee875b..4ee4289 100644
              if (ignore_system_focus && e.window.data1 != kScriptedFocus) break;
              window_focused = e.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
              window_focus_ms = SDL_GetTicks();
-@@ -2162,6 +2167,7 @@ void present_now(const void *pixels, int width, int height, int pitch)
+@@ -1878,10 +1889,15 @@ void pump_events()
+ // screens and other loops that draw without pumping).
+ void present(const void *pixels, int width, int height, int pitch, int bits)
+ {
+-    if (!renderer || bits != 16) return;
++    if (!renderer || bits != 16 || !pixels || width <= 0 || height <= 0 || pitch < width * 2) return;
+     if (!deferred_lock) return;
++    size_t total = (size_t)height * (size_t)pitch;
+     SDL_LockMutex(deferred_lock);
+-    deferred = Deferred{pixels, width, height, pitch};
++    deferred.pixels.resize(total);
++    memcpy(deferred.pixels.data(), pixels, total);
++    deferred.width = width;
++    deferred.height = height;
++    deferred.pitch = pitch;
+     SDL_UnlockMutex(deferred_lock);
+     deferred_pending = true;
+     if (SDL_IsMainThread() && SDL_GetTicks() - last_present_ms >= 100) present_deferred();
+@@ -2162,6 +2178,7 @@ void present_now(const void *pixels, int width, int height, int pitch)
              if (hd_shown && hd_texture) SDL_RenderTexture(renderer, hd_texture, nullptr, &dst);
          }
          draw_overlay(density);
