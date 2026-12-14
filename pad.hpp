@@ -3,6 +3,7 @@
 struct PadState {
     Uint64 thumb=0, drag=0, since=0, ctrl_until=0, flash_until=0;
     Uint64 place_f1=0;
+    Uint64 lost_id=0, lost_since=0;
     int item=-1, flash_item=-1;
     bool armed=false, used=false, moved=false, folded=false, assigned=false;
     bool place_preview=false, place_dragged=false, place_confirm=false;
@@ -39,8 +40,34 @@ void pad_assign_team(int i, Uint64 now){
     pad.ctrl_until=now+160;
     press_key(SDLK_1+i-6,SDL_Scancode(SDL_SCANCODE_1+i-6),"TeamAssign");
 }
+void pad_check_lost_fingers(Uint64 now){
+    Uint64 active_id = pad.drag ? pad.drag : (pad.thumb ? pad.thumb : pad.place_f1);
+    if(!active_id){
+        pad.lost_id=0; pad.lost_since=0;
+        return;
+    }
+    if(pad_finger_alive(active_id)){
+        pad.lost_id=0; pad.lost_since=0;
+        return;
+    }
+    if(pad.lost_id!=active_id){
+        pad.lost_id=active_id; pad.lost_since=now;
+        return;
+    }
+    if(now-pad.lost_since<250) return;
+    if(active_id==pad.drag){
+        if(pad.moved) touch_button(0,false,pad.lastx,pad.lasty);
+        pad.drag=0; pad.moved=false;
+    } else if(active_id==pad.thumb){
+        pad.thumb=0; pad.item=-1; pad.assigned=false;
+    } else if(active_id==pad.place_f1){
+        pad_clear_place();
+    }
+    pad.lost_id=0; pad.lost_since=0;
+}
 void pad_tick(){
     Uint64 now=SDL_GetTicks();
+    pad_check_lost_fingers(now);
     if(pad.ctrl_until && now>=pad.ctrl_until) pad_release_ctrl();
     if(pad.thumb && pad.item>=6 && !pad.assigned && now-pad.since>=500){
         pad_assign_team(pad.item, now);
@@ -53,7 +80,7 @@ bool pad_event(Uint64 id,Uint32 type,float wx,float wy,float x,float y){
     if(!pad_visible() || !id)return false;
     bool down=type==SDL_EVENT_FINGER_DOWN, up=type==SDL_EVENT_FINGER_UP;
     bool cancel=type==SDL_EVENT_FINGER_CANCELED;
-    if(down && !pad.thumb && !pad.drag && !pad.place_f1 && !touch::active()){
+    if(down && !pad.thumb && !pad.drag && !pad.place_f1){
         for(int i=0;i<11;i++){
             if(pad.folded && i!=5)continue;
             auto r=pad_rect(i);
@@ -110,7 +137,7 @@ bool pad_event(Uint64 id,Uint32 type,float wx,float wy,float x,float y){
     }
     // Smart building placement detection: when a building is picked up, 1st tap or drag moves preview only; 2nd tap near preview places it.
     if(!pad.drag && !touch::active() && pad_is_placing()){
-        if(down && !pad.place_f1 && x>8 && x<pic_w-168 && y>32 && y<pic_h-8){
+        if(down && !pad.place_f1 && x>=0 && x<pic_w-168 && y>=16 && y<pic_h){
             pad.place_f1=id;
             pad.place_dx=x; pad.place_dy=y;
             pad.place_dragged=false;
@@ -150,12 +177,15 @@ bool pad_event(Uint64 id,Uint32 type,float wx,float wy,float x,float y){
         if(up||cancel) pad_clear_place();
         return true;
     }
-    if(down && !pad.drag && (pad.armed||pad.item==0) && !touch::active() && x>8 && x<pic_w-168 && y>32 && y<pic_h-8){
-        pad.drag=id;pad.x=x;pad.y=y;pad.used=true;pad.armed=false;
+    if(down && !pad.drag && (pad.armed||pad.item==0) && (pad.armed||!touch::active()) && x>=0 && x<pic_w-168 && y>=16 && y<pic_h){
+        pad.drag=id;pad.x=SDL_clamp(x,10.f,float(pic_w-169));pad.y=SDL_clamp(y,32.f,float(pic_h-10));
+        pad.lastx=pad.x;pad.lasty=pad.y;
+        pad.used=true;pad.armed=false;pad.moved=false;
+        touch_move(pad.x,pad.y);
         return true;
     }
     if(id==pad.drag){
-        if(!cancel && !pad.moved && hypotf(x-pad.x,y-pad.y)>=6){
+        if(!cancel && !pad.moved && hypotf(x-pad.x,y-pad.y)>=3.5f){
             touch_move(pad.x,pad.y);touch_button(0,true,pad.x,pad.y);pad.moved=true;
         }
         if(pad.moved && !cancel){
