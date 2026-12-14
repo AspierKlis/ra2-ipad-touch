@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -17,6 +17,8 @@ jobs:
           path: engine
           persist-credentials: false
       - run: |
+          sed '/^void pad_draw/,$d' pad.hpp > pad_input.inc
+          clang++ -std=c++17 test.cpp -o gesture && ./gesture
           cd engine
           git apply ../touch.patch
           cp ../pad.hpp platform/sdl/
@@ -36,3 +38,4 @@ jobs:
         with:
           name: RA2-Touch
           path: RA2-Touch.ipa
+
