@@ -23,6 +23,8 @@ jobs:
           xcodebuild -version
           cd engine
           sed -i '' 's/-fms-compatibility;/-fms-compatibility;-fms-compatibility-version=19.20;/' CMakeLists.txt
+          mkdir -p yr/sdk
+          printf '#pragma once\n#include <stddef.h>\nnamespace std { using ::size_t; using ::ptrdiff_t; using nullptr_t = decltype(nullptr); }\n' > yr/sdk/cstddef
           git apply ../touch.patch
           cp ../pad.hpp platform/sdl/
           command -v ninja || brew install ninja
@@ -41,5 +43,6 @@ jobs:
         with:
           name: RA2-Touch
           path: RA2-Touch.ipa
+
 
 
