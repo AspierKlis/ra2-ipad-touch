@@ -23,6 +23,7 @@ jobs:
           xcodebuild -version
           cd engine
           sed -i '' 's/-fms-compatibility;/-fms-compatibility;-fms-compatibility-version=19.20;/' CMakeLists.txt
+          sed -i '' "s/'-fms-compatibility',/'-fms-compatibility', '-fms-compatibility-version=19.20',/" ra2/tools/ra2_probe.py tools/original_layouts.py
           sdk=$(xcrun --sdk iphoneos --show-sdk-path)
           mkdir -p yr/sdk/__type_traits
           sed '/__libcpp_is_integral<wchar_t>/d' "$sdk/usr/include/c++/v1/__type_traits/is_integral.h" > yr/sdk/__type_traits/is_integral.h
@@ -44,7 +45,3 @@ jobs:
         with:
           name: RA2-Touch
           path: RA2-Touch.ipa
-
-
-
-
