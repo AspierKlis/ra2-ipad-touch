@@ -2,15 +2,23 @@
 // Included inside the SDL host. Hit testing uses window points even while zoomed.
 struct PadState {
     Uint64 thumb=0, drag=0, since=0, ctrl_until=0, flash_until=0;
+    Uint64 place_f1=0;
     int item=-1, flash_item=-1;
     bool armed=false, used=false, moved=false, folded=false, assigned=false;
+    bool place_preview=false, place_dragged=false, place_confirm=false;
     float x=0,y=0,lastx=0,lasty=0;
+    float place_px=0,place_py=0,place_dx=0,place_dy=0;
 } pad;
 void pad_release_ctrl(){
     if(pad.ctrl_until){
         pad.ctrl_until=0;
         hold_modifier(0x11,false);
     }
+}
+void pad_clear_place(){
+    pad.place_f1=0;
+    pad.place_preview=false; pad.place_dragged=false;
+    pad.place_confirm=false;
 }
 void pad_reset(){
     pad_release_ctrl();
@@ -37,12 +45,15 @@ void pad_tick(){
     if(pad.thumb && pad.item>=6 && !pad.assigned && now-pad.since>=500){
         pad_assign_team(pad.item, now);
     }
+    if((pad.place_preview || pad.place_f1) && !pad_is_placing()){
+        pad_clear_place();
+    }
 }
 bool pad_event(Uint64 id,Uint32 type,float wx,float wy,float x,float y){
     if(!pad_visible() || !id)return false;
     bool down=type==SDL_EVENT_FINGER_DOWN, up=type==SDL_EVENT_FINGER_UP;
     bool cancel=type==SDL_EVENT_FINGER_CANCELED;
-    if(down && !pad.thumb && !pad.drag && !touch::active()){
+    if(down && !pad.thumb && !pad.drag && !pad.place_f1 && !touch::active()){
         for(int i=0;i<11;i++){
             if(pad.folded && i!=5)continue;
             auto r=pad_rect(i);
@@ -69,7 +80,19 @@ bool pad_event(Uint64 id,Uint32 type,float wx,float wy,float x,float y){
             pad.thumb=0; pad.item=-1; pad.assigned=false;
             if(cancel||wx<r.x||wx>=r.x+r.w||wy<r.y||wy>=r.y+r.h)return true;
             if(i==0 && !pad.used)pad.armed=!pad.armed;
-            if(i==1){touch_button(1,true,200,180);touch_button(1,false,200,180);}
+            if(i==1){
+                pad.armed=false;
+                pad_clear_place();
+                pad_deselect_all();
+                if(pad_in_mode()){
+                    float cx=float(pic_w-168)*0.5f, cy=float(pic_h)*0.5f;
+                    touch_move(cx,cy);
+                    touch_button(1,true,cx,cy);
+                    touch_button(1,false,cx,cy);
+                }
+                pad.flash_item=1;
+                pad.flash_until=SDL_GetTicks()+220;
+            }
             if(i==2)press_key(SDLK_S,SDL_SCANCODE_S,"Stop");
             if(i==3)press_key(SDLK_D,SDL_SCANCODE_D,"Deploy");
             if(i==4)press_key(SDLK_T,SDL_SCANCODE_T,"Type");
@@ -83,6 +106,48 @@ bool pad_event(Uint64 id,Uint32 type,float wx,float wy,float x,float y){
                 }
             }
         }
+        return true;
+    }
+    // Smart building placement detection: when a building is picked up, 1st tap or drag moves preview only; 2nd tap near preview places it.
+    if(!pad.drag && !touch::active() && pad_is_placing()){
+        if(down && !pad.place_f1 && x>8 && x<pic_w-168 && y>32 && y<pic_h-8){
+            pad.place_f1=id;
+            pad.place_dx=x; pad.place_dy=y;
+            pad.place_dragged=false;
+            pad.place_confirm=pad.place_preview && hypotf(x-pad.place_px,y-pad.place_py)<=44.f;
+            if(!pad.place_confirm){
+                pad.place_px=x; pad.place_py=y; pad.place_preview=true;
+                touch_move(x,y);
+            }
+            return true;
+        }
+        if(id==pad.place_f1){
+            float cx=SDL_clamp(x,10.f,float(pic_w-169));
+            float cy=SDL_clamp(y,32.f,float(pic_h-10));
+            if(!up && !cancel){
+                if(!pad.place_dragged && hypotf(cx-pad.place_dx,cy-pad.place_dy)>=8.f){
+                    pad.place_dragged=true;
+                    pad.place_confirm=false;
+                }
+                if(pad.place_dragged || !pad.place_confirm){
+                    pad.place_px=cx; pad.place_py=cy; pad.place_preview=true;
+                    touch_move(cx,cy);
+                }
+            }
+            if(up||cancel){
+                pad.place_f1=0;
+                if(!cancel && !pad.place_dragged && pad.place_confirm){
+                    touch_move(pad.place_px,pad.place_py);
+                    touch_button(0,true,pad.place_px,pad.place_py);
+                    touch_button(0,false,pad.place_px,pad.place_py);
+                }
+                pad.place_dragged=false;
+                pad.place_confirm=false;
+            }
+            return true;
+        }
+    } else if(id==pad.place_f1){
+        if(up||cancel) pad_clear_place();
         return true;
     }
     if(down && !pad.drag && (pad.armed||pad.item==0) && !touch::active() && x>8 && x<pic_w-168 && y>32 && y<pic_h-8){
@@ -143,7 +208,7 @@ void pad_draw(float d){
     for(int i=0;i<11;i++){
         if(pad.folded && i!=5)continue;
         auto r=pad_rect(i); r.x*=d;r.y*=d;r.w*=d;r.h*=d;
-        bool flash=(i>=6 && i==pad.flash_item && now<pad.flash_until);
+        bool flash=(i==pad.flash_item && now<pad.flash_until);
         bool on=i==pad.item||(i==0&&(pad.armed||pad.drag));
         if(flash) SDL_SetRenderDrawColor(renderer,32,168,92,235);
         else SDL_SetRenderDrawColor(renderer,on?14:9,on?113:28,on?107:38,on?230:176);

@@ -52,15 +52,21 @@ index bee875b..829e3aa 100644
  // A modifier held for a toggle: down while any toggle that holds it is on.
  void hold_modifier(int vk, bool on)
  {
-@@ -1315,6 +1321,7 @@ void hold_modifier(int vk, bool on)
+@@ -1315,6 +1321,13 @@ void hold_modifier(int vk, bool on)
      ra2port::set_key_state(vk, on);
      ra2port::post_message(w, on ? 0x0100 : 0x0101, (WPARAM)vk, (LPARAM)(on ? 1 : (1 | (3u << 30))));
  }
++extern "C" __attribute__((weak)) int ra2_native_is_placing(void) { return 0; }
++extern "C" __attribute__((weak)) int ra2_native_in_mode(void) { return 0; }
++extern "C" __attribute__((weak)) int ra2_native_deselect_all(void) { return 0; }
++static inline bool pad_is_placing() { return !ra2port_menu_shown() && ra2_enh_game_in_play() && ra2_native_is_placing() != 0; }
++static inline bool pad_in_mode() { return !ra2port_menu_shown() && ra2_enh_game_in_play() && ra2_native_in_mode() != 0; }
++static inline void pad_deselect_all() { if (!ra2port_menu_shown() && ra2_enh_game_in_play()) ra2_native_deselect_all(); }
 +#include "pad.hpp"
  // Fire, Move or Add on or off: its modifier held while on.
  void set_modifier_toggle(int i, bool on)
  {
-@@ -1403,6 +1410,7 @@ void show_controls()
+@@ -1403,6 +1416,7 @@ void show_controls()
      // (a held Shift or Ctrl changes what a click does there), and the toolbar showing them is
      // hidden; they start off when play resumes.
      if (controls == Controls::play) {
@@ -68,7 +74,7 @@ index bee875b..829e3aa 100644
          set_attack_move(false);
          for (int i = kFireToggle; i <= kAddToggle; ++i) set_modifier_toggle(i, false);
      }
-@@ -1475,6 +1483,7 @@ void finger_event(SDL_TouchFingerEvent const &f, Uint32 type)
+@@ -1475,6 +1489,7 @@ void finger_event(SDL_TouchFingerEvent const &f, Uint32 type)
              return;
          }
          window_to_game(wx, wy, &gx, &gy);
@@ -76,7 +82,7 @@ index bee875b..829e3aa 100644
      }
      // A tap on the focused edit control brings back a keyboard put away while it kept the
      // focus (Return, or Keys; lane C14), as tapping an iOS text field does.
-@@ -1591,6 +1600,7 @@ void pump_events()
+@@ -1591,6 +1606,7 @@ void pump_events()
  {
      post_nsevent_keys();
      release_held_buttons();
@@ -84,7 +90,7 @@ index bee875b..829e3aa 100644
      play_timed();
      if (SDL_IsMainThread()) present_deferred();
      HWND w = ra2port::main_window();
-@@ -1779,6 +1789,7 @@ void pump_events()
+@@ -1779,6 +1795,7 @@ void pump_events()
          // Scout1223). The game hears of a focus change once it has held for 150 ms.
          case SDL_EVENT_WINDOW_FOCUS_GAINED:
          case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -92,7 +98,7 @@ index bee875b..829e3aa 100644
              if (ignore_system_focus && e.window.data1 != kScriptedFocus) break;
              window_focused = e.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
              window_focus_ms = SDL_GetTicks();
-@@ -1878,10 +1889,15 @@ void pump_events()
+@@ -1878,10 +1895,15 @@ void pump_events()
  // screens and other loops that draw without pumping).
  void present(const void *pixels, int width, int height, int pitch, int bits)
  {
@@ -110,7 +116,7 @@ index bee875b..829e3aa 100644
      SDL_UnlockMutex(deferred_lock);
      deferred_pending = true;
      if (SDL_IsMainThread() && SDL_GetTicks() - last_present_ms >= 100) present_deferred();
-@@ -2162,6 +2178,7 @@ void present_now(const void *pixels, int width, int height, int pitch)
+@@ -2162,6 +2184,7 @@ void present_now(const void *pixels, int width, int height, int pitch)
              if (hd_shown && hd_texture) SDL_RenderTexture(renderer, hd_texture, nullptr, &dst);
          }
          draw_overlay(density);
@@ -136,16 +142,61 @@ index 4dcffea..ca73f2b 100644
      static UIEdgeInsets logged = {-1, -1, -1, -1};
      static int logged_regions = -1;
      if (!UIEdgeInsetsEqualToEdgeInsets(in, logged) || regions != logged_regions) {
-diff --git a/yr/combined.cmake b/yr/combined.cmake
-index e9273fd..f649aa5 100644
---- a/yr/combined.cmake
-+++ b/yr/combined.cmake
-@@ -231,7 +231,7 @@ if(RA2_NATIVE_ONE_EXECUTABLE)
-     # settings and imported files carry over; it asks only for Yuri's Revenge's files.
-     # The bundle id is the old app's (io.github.ra2native.RA2) unless RA2_ONE_BUNDLE_ID names another.
-     set(RA2_ONE_BUNDLE_ID "io.github.ra2native.RA2" CACHE STRING "Bundle id of the iOS combined app (RA2YR.app)")
--    ra2_ios_app(ra2yr-one RA2YR "${RA2_ONE_BUNDLE_ID}" "RA2")   # home-screen name RA2 (lane P98)
-+    ra2_ios_app(ra2yr-one RA2YR "${RA2_ONE_BUNDLE_ID}" "RA2 Touch")   # home-screen name RA2 (lane P98)
-   endif()
- endif()
- # The iOS combined app in the "RA2 Duo Validation" Simulator (label one-ios, opt in: RA2_ONE_IOS_SIM=ON in the Mac
+diff --git a/ra2/glue/controls_native.inc b/ra2/glue/controls_native.inc
+index 1111111..2222222 100644
+--- a/ra2/glue/controls_native.inc
++++ b/ra2/glue/controls_native.inc
+@@ -191,6 +191,24 @@ unsigned RB_Modern_Radar_Flags(unsigned flags)
+ 	if (flags & 0x01) out |= 0x10;
+ 	if (flags & 0x04) out |= 0x40;
+ 	if (flags & 0x10) out |= 0x04;
+ 	if (flags & 0x40) out |= 0x01;
+ 	return out;
+ }
++
++extern "C" int ra2_native_is_placing(void)
++{
++	ObjectClass * pending = Map.PendingObjectPtr;
++	return ((pending != NULL && pending->Is_Techno()) || Map.PendingObject != NULL) ? 1 : 0;
++}
++
++extern "C" int ra2_native_in_mode(void)
++{
++	return In_Mode() ? 1 : 0;
++}
++
++extern "C" int ra2_native_deselect_all(void)
++{
++	int n = CurrentObject.Count();
++	if (n > 0) Unselect_All();
++	return n;
++}
+diff --git a/yr/glue/yr_enhancements.cpp b/yr/glue/yr_enhancements.cpp
+index 1111111..2222222 100644
+--- a/yr/glue/yr_enhancements.cpp
++++ b/yr/glue/yr_enhancements.cpp
+@@ -226,6 +226,24 @@ unsigned Yr_Modern_Radar_Flags(unsigned flags)
+     if (flags & 0x01) out |= 0x10;
+     if (flags & 0x04) out |= 0x40;
+     if (flags & 0x10) out |= 0x04;
+     if (flags & 0x40) out |= 0x01;
+     return out;
+ }
++
++extern "C" int ra2_native_is_placing(void)
++{
++    ObjectClass *pending = Map.PendingObjectPtr;
++    return ((pending != NULL && pending->Is_Techno()) || Map.PendingObject != NULL) ? 1 : 0;
++}
++
++extern "C" int ra2_native_in_mode(void)
++{
++    return In_Mode() ? 1 : 0;
++}
++
++extern "C" int ra2_native_deselect_all(void)
++{
++    int n = CurrentObject.Count();
++    if (n > 0) Unselect_All();
++    return n;
++}
