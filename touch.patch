@@ -56,6 +56,24 @@ index bee875b..4ee4289 100644
          hd_shown = hd_was;
      };
      draw_picture(true);
+diff --git a/platform/sdl/host_apple.mm b/platform/sdl/host_apple.mm
+index 4dcffea..ca73f2b 100644
+--- a/platform/sdl/host_apple.mm
++++ b/platform/sdl/host_apple.mm
+@@ -294,11 +294,13 @@ bool usable_rect(void *native_window, Rect *out)
+     if (!view) return false;
+     UIEdgeInsets in = view.safeAreaInsets;
+     int regions = 0;
++#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 270100
+     if (@available(iOS 27.1, *)) {
+         for (UIViewReservedRegionKind *kind in @[[UIViewReservedRegionKind occlusionRegionKind], [UIViewReservedRegionKind divisionRegionKind]])
+             for (UIViewReservedRegion *region in [view reservedRegionsOfKind:kind])
+                 if (region.active) ++regions;
+     }
++#endif
+     static UIEdgeInsets logged = {-1, -1, -1, -1};
+     static int logged_regions = -1;
+     if (!UIEdgeInsetsEqualToEdgeInsets(in, logged) || regions != logged_regions) {
 diff --git a/yr/combined.cmake b/yr/combined.cmake
 index e9273fd..f649aa5 100644
 --- a/yr/combined.cmake
